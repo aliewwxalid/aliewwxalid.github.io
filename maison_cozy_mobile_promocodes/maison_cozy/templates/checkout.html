@@ -1,0 +1,95 @@
+{% extends 'base.html' %}
+{% block title %}Оформление заказа — Maison Cozy{% endblock %}
+{% block content %}
+<section class="auth checkout-card">
+  <span class="eyebrow">MAISON COZY · ПОСЛЕДНИЙ ШАГ</span>
+  <h1>Оформление заказа</h1>
+  <form method="post" id="checkout-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% for field,label in [('name','Имя'),('email','Email'),('phone','Телефон'),('address','Адрес') ] %}
+      <label>{{ label }}<input name="{{ field }}" required autocomplete="{{ 'name' if field=='name' else 'email' if field=='email' else 'tel' if field=='phone' else 'street-address' }}" value="{{ current_user.name if field=='name' and current_user.is_authenticated else current_user.email if field=='email' and current_user.is_authenticated else '' }}"></label>
+    {% endfor %}
+    <label>Доставка<select name="delivery"><option value="courier">Курьер</option><option value="pickup">Пункт выдачи</option></select></label>
+    <label>Оплата<select name="payment"><option value="on_receipt">При получении</option><option value="online">Онлайн (потребуется подключение провайдера)</option></select></label>
+    <div class="promo-block">
+      <label for="promo-input">Промокод</label>
+      <div class="promo-entry">
+        <input id="promo-input" name="promo" placeholder="Например, COZY10" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <span class="promo-sparkle" aria-hidden="true">✦</span>
+      </div>
+      <div id="promo-feedback" class="promo-feedback" role="status" aria-live="polite">
+        <span class="promo-feedback-icon">✧</span><span class="promo-feedback-text">Введите промокод — проверим его для вас.</span>
+      </div>
+    </div>
+    <div class="checkout-total" aria-live="polite">
+      <div><span>Сумма товаров</span><strong id="subtotal-value">{{ subtotal|rub }}</strong></div>
+      <div class="discount-row" id="discount-row" hidden><span>Скидка</span><strong id="discount-value">−0 ₽</strong></div>
+      <div class="total-row"><span>К оплате</span><strong id="total-value">{{ subtotal|rub }}</strong></div>
+    </div>
+    <p class="note">Онлайн-платёж пока не списывает деньги: интеграцию платёжного провайдера подключим отдельно.</p>
+    <button class="button checkout-submit" type="submit">Подтвердить заказ</button>
+  </form>
+</section>
+<script>
+(() => {
+  const input = document.getElementById('promo-input');
+  const feedback = document.getElementById('promo-feedback');
+  const feedbackText = feedback.querySelector('.promo-feedback-text');
+  const feedbackIcon = feedback.querySelector('.promo-feedback-icon');
+  const discountRow = document.getElementById('discount-row');
+  const discountValue = document.getElementById('discount-value');
+  const totalValue = document.getElementById('total-value');
+  const money = value => new Intl.NumberFormat('ru-RU', {maximumFractionDigits: 0}).format(value) + ' ₽';
+  let timer, lastCode = '', controller;
+
+  function showState(state, message) {
+    feedback.classList.remove('is-valid', 'is-invalid', 'is-loading', 'is-empty');
+    feedback.classList.add(state);
+    feedbackText.textContent = message;
+    feedbackIcon.textContent = state === 'is-valid' ? '✓' : state === 'is-invalid' ? '×' : state === 'is-loading' ? '◌' : '✧';
+    feedback.classList.remove('pop-in');
+    void feedback.offsetWidth;
+    feedback.classList.add('pop-in');
+  }
+  async function check() {
+    const code = input.value.trim().toUpperCase();
+    input.value = code;
+    if (!code) {
+      lastCode = '';
+      showState('is-empty', 'Введите промокод — проверим его для вас.');
+      discountRow.hidden = true;
+      totalValue.textContent = {{ subtotal|rub|tojson }};
+      return;
+    }
+    if (code === lastCode) return;
+    lastCode = code;
+    if (controller) controller.abort();
+    controller = new AbortController();
+    showState('is-loading', 'Проверяем промокод…');
+    try {
+      const response = await fetch('{{ url_for("check_promo") }}?code=' + encodeURIComponent(code), {signal: controller.signal, headers: {'Accept':'application/json'}});
+      if (!response.ok) throw new Error('check failed');
+      const data = await response.json();
+      if (data.valid) {
+        showState('is-valid', data.message + ' Вы экономите ' + money(data.discount) + '.');
+        discountRow.hidden = false;
+        discountValue.textContent = '−' + money(data.discount);
+      } else {
+        showState('is-invalid', data.message);
+        discountRow.hidden = true;
+        discountValue.textContent = '−0 ₽';
+      }
+      totalValue.textContent = money(data.total);
+    } catch (error) {
+      if (error.name !== 'AbortError') showState('is-invalid', 'Не удалось проверить код. Попробуйте ещё раз.');
+    }
+  }
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    lastCode = '';
+    timer = setTimeout(check, 450);
+  });
+  input.addEventListener('blur', () => { clearTimeout(timer); check(); });
+})();
+</script>
+{% endblock %}
