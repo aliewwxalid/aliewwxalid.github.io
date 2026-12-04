@@ -1,0 +1,8 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Maison Cozy{% endblock %}</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static',filename='css/style.css') }}"></head><body>
+<header><a class="logo" href="/">maison <i>cozy</i><small>ДОМ НАЧИНАЕТСЯ С УЮТА</small></a><nav><a href="/catalog">Каталог</a><a href="/cart">Корзина · {{ cart_count }}</a>
+{% if current_user.is_authenticated %}<a href="{{ '/admin' if current_user.role!='customer' else '/profile' }}">Кабинет</a><a href="/logout">Выйти</a>{% else %}<a href="/login">Войти</a>{% endif %}</nav></header>
+{% with msgs=get_flashed_messages(with_categories=true) %}{% for c,m in msgs %}<div class="flash {{ c }}">{{ m }}</div>{% endfor %}{% endwith %}
+<main>{% block content %}{% endblock %}</main><footer><b>maison cozy</b><p>Текстиль, ароматы и маленькие радости для дома.</p></footer></body></html>

@@ -1,0 +1,82 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="auth checkout-card">
+  <h1>Оформление заказа</h1>
+  <form method="post" id="checkout-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% for field,label in [('name','Имя'),('email','Email'),('phone','Телефон'),('address','Адрес') ] %}
+      <label>{{ label }}<input name="{{ field }}" required value="{{ current_user.name if field=='name' and current_user.is_authenticated else current_user.email if field=='email' and current_user.is_authenticated else '' }}"></label>
+    {% endfor %}
+    <label>Доставка<select name="delivery"><option value="courier">Курьер</option><option value="pickup">Пункт выдачи</option></select></label>
+    <label>Оплата<select name="payment"><option value="on_receipt">При получении</option><option value="online">Онлайн (потребуется подключение провайдера)</option></select></label>
+    <label>Промокод
+      <div class="promo-entry"><input id="promo-input" name="promo" autocomplete="off" placeholder="Например, COZY10"><button class="promo-check" type="button" id="promo-check">Проверить</button></div>
+    </label>
+    <div id="promo-result" class="promo-result" role="status" aria-live="polite"></div>
+    <div class="checkout-totals">
+      <div><span>Сумма заказа</span><strong id="subtotal-value">{{ (subtotal or 0)|rub }}</strong></div>
+      <div id="discount-row" class="discount-row" hidden><span>Скидка</span><strong id="discount-value">0 ₽</strong></div>
+      <div class="checkout-grand"><span>К оплате</span><strong id="total-value">{{ (subtotal or 0)|rub }}</strong></div>
+    </div>
+    <p class="note">Онлайн-платёж пока не списывает деньги: интеграцию платёжного провайдера подключим отдельно.</p>
+    <button class="button checkout-submit" type="submit">Подтвердить заказ</button>
+  </form>
+</section>
+<script>
+(() => {
+  const input = document.getElementById('promo-input');
+  const check = document.getElementById('promo-check');
+  const result = document.getElementById('promo-result');
+  const discountRow = document.getElementById('discount-row');
+  const discountValue = document.getElementById('discount-value');
+  const totalValue = document.getElementById('total-value');
+  const subtotal = Number({{ (subtotal or 0)|tojson }});
+  let activePercent = 0;
+  const money = value => new Intl.NumberFormat('ru-RU', {maximumFractionDigits: 2}).format(value) + ' ₽';
+  function showMessage(message, state) {
+    result.textContent = message;
+    result.className = 'promo-result is-visible ' + state;
+  }
+  function resetDiscount() {
+    activePercent = 0;
+    discountRow.hidden = true;
+    totalValue.textContent = money(subtotal);
+  }
+  async function validate() {
+    const code = input.value.trim().toUpperCase();
+    input.value = code;
+    if (!code) {
+      resetDiscount();
+      showMessage('Введите промокод, чтобы проверить скидку.', 'neutral');
+      return;
+    }
+    check.disabled = true;
+    check.textContent = 'Проверяем…';
+    try {
+      const response = await fetch('/promo/validate?code=' + encodeURIComponent(code), {headers: {'Accept': 'application/json'}});
+      const data = await response.json();
+      if (data.valid) {
+        activePercent = Number(data.percent) || 0;
+        const discount = subtotal * activePercent / 100;
+        discountValue.textContent = '−' + money(discount);
+        totalValue.textContent = money(subtotal - discount);
+        discountRow.hidden = false;
+        showMessage(data.message, 'success');
+      } else {
+        resetDiscount();
+        showMessage(data.message || 'Промокод недействителен.', 'error');
+      }
+    } catch (error) {
+      resetDiscount();
+      showMessage('Не удалось проверить промокод. Попробуйте ещё раз.', 'error');
+    } finally {
+      check.disabled = false;
+      check.textContent = 'Проверить';
+    }
+  }
+  check.addEventListener('click', validate);
+  input.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); validate(); } });
+  input.addEventListener('input', () => { resetDiscount(); result.className = 'promo-result'; result.textContent = ''; });
+})();
+</script>
+{% endblock %}

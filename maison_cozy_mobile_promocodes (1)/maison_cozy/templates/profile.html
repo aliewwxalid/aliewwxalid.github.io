@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block content %}<section class="section"><h1>Здравствуйте, {{ current_user.name }}</h1><p>{{ current_user.email }}</p><h2>Мои заказы</h2>{% for o in orders %}<p>Заказ №{{ o.id }} · {{ o.total|rub }} · {{ o.status }}</p>{% else %}<p>Заказов пока нет.</p>{% endfor %}</section>{% endblock %}
